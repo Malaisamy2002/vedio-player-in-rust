@@ -53,6 +53,24 @@ pub struct MpvBackend {
     pub mpv: libmpv2::Mpv,
 }
 
+/// Quote one argument for mpv's command-string parser.
+fn mpv_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 fn e<E: std::fmt::Debug>(err: E) -> anyhow::Error {
     anyhow!("{err:?}")
 }
@@ -77,12 +95,12 @@ impl MpvBackend {
         .map_err(e)?;
         Ok(Self { mpv })
     }
-    /// Run an mpv command with every argument length-prefixed (`%len%text`).
+    /// Run an mpv command with every argument double-quoted and escaped.
     /// libmpv2's `Mpv::command` joins args with spaces and no quoting, so paths
-    /// containing spaces (e.g. "E:\\Season 1\\...") would be split. Length-prefixing
-    /// makes mpv treat each argument literally, whatever characters it has.
+    /// containing spaces would be split. Inside double quotes mpv understands
+    /// \\ and \" escapes, so Windows paths and odd characters stay literal.
     fn run(&self, name: &str, args: &[&str]) -> Result<()> {
-        let quoted: Vec<String> = args.iter().map(|a| format!("%{}%{}", a.len(), a)).collect();
+        let quoted: Vec<String> = args.iter().map(|a| mpv_quote(a)).collect();
         let refs: Vec<&str> = quoted.iter().map(|s| s.as_str()).collect();
         self.mpv.command(name, &refs).map_err(e)
     }
