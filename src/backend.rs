@@ -63,6 +63,8 @@ impl MpvBackend {
         let hw = hwdec.to_string();
         let mpv = libmpv2::Mpv::with_initializer(move |i| {
             i.set_property("vo", "libmpv")?;
+            i.set_property("log-file", "mpv-debug.log")?;
+            i.set_property("msg-level", "all=v")?;
             i.set_property("hwdec", hw.as_str())?;
             i.set_property("keep-open", "yes")?; // we detect EOF ourselves
             i.set_property("osc", "no")?;
