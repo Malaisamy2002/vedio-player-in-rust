@@ -59,7 +59,7 @@ jobs:
           mkdir mpv-dl
           gh release download --repo shinchiro/mpv-winbuild-cmake --pattern 'mpv-dev-x86_64-2*.7z' --dir mpv-dl
           7z x mpv-dl/*.7z -ompv-dev -y
-          ls -la mpv-dev
+          ls -laR mpv-dev
 
       - name: Set up MSVC tools (Windows)
         if: runner.os == 'Windows'
@@ -71,8 +71,23 @@ jobs:
         run: |
           $dir = "$env:GITHUB_WORKSPACE\mpv-dev"
           $def = Get-ChildItem $dir -Recurse -Filter "mpv.def" | Select-Object -First 1
-          if (-not $def) { throw "mpv.def not found in the libmpv dev archive" }
-          lib /def:$($def.FullName) /name:libmpv-2.dll /out:$dir\mpv.lib /MACHINE:X64
+          if ($def) {
+            $defPath = $def.FullName
+          } else {
+            Write-Host "mpv.def not found, generating it from the DLL exports"
+            $dll = Get-ChildItem $dir -Recurse -Include "libmpv-2.dll","mpv-2.dll" | Select-Object -First 1
+            if (-not $dll) {
+              Get-ChildItem $dir -Recurse | ForEach-Object { $_.FullName }
+              throw "Neither mpv.def nor libmpv-2.dll found in the libmpv dev archive"
+            }
+            $names = dumpbin /exports $dll.FullName | ForEach-Object {
+              if ($_ -match '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]{8}\s+(\S+)') { $matches[1] }
+            }
+            if (-not $names) { throw "Could not read exports from $($dll.Name)" }
+            $defPath = "$dir\mpv.def"
+            @("EXPORTS") + $names | Set-Content $defPath -Encoding ascii
+          }
+          lib /def:$defPath /name:libmpv-2.dll /out:$dir\mpv.lib /MACHINE:X64
           "RUSTFLAGS=-L native=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Build (Windows)
