@@ -77,6 +77,15 @@ impl MpvBackend {
         .map_err(e)?;
         Ok(Self { mpv })
     }
+    /// Run an mpv command with every argument length-prefixed (`%len%text`).
+    /// libmpv2's `Mpv::command` joins args with spaces and no quoting, so paths
+    /// containing spaces (e.g. "E:\\Season 1\\...") would be split. Length-prefixing
+    /// makes mpv treat each argument literally, whatever characters it has.
+    fn run(&self, name: &str, args: &[&str]) -> Result<()> {
+        let quoted: Vec<String> = args.iter().map(|a| format!("%{}%{}", a.len(), a)).collect();
+        let refs: Vec<&str> = quoted.iter().map(|s| s.as_str()).collect();
+        self.mpv.command(name, &refs).map_err(e)
+    }
     fn s(&self, name: &str) -> String {
         self.mpv.get_property::<String>(name).unwrap_or_default()
     }
@@ -84,9 +93,9 @@ impl MpvBackend {
 
 impl PlayerBackend for MpvBackend {
     fn name(&self) -> &'static str { "libmpv" }
-    fn load(&mut self, path: &str) -> Result<()> { self.mpv.command("loadfile", &[path, "replace"]).map_err(e) }
+    fn load(&mut self, path: &str) -> Result<()> { self.run("loadfile", &[path, "replace"]) }
     fn set_paused(&mut self, p: bool) -> Result<()> { self.mpv.set_property("pause", p).map_err(e) }
-    fn seek_abs(&mut self, s: f64) -> Result<()> { self.mpv.command("seek", &[&s.to_string(), "absolute"]).map_err(e) }
+    fn seek_abs(&mut self, s: f64) -> Result<()> { self.run("seek", &[&s.to_string(), "absolute"]) }
     fn set_volume(&mut self, v: i64) -> Result<()> { self.mpv.set_property("volume", v).map_err(e) }
     fn set_mute(&mut self, m: bool) -> Result<()> { self.mpv.set_property("mute", m).map_err(e) }
     fn set_speed(&mut self, s: f64) -> Result<()> { self.mpv.set_property("speed", s).map_err(e) }
@@ -105,11 +114,11 @@ impl PlayerBackend for MpvBackend {
         }
         .map_err(e)
     }
-    fn add_subtitle(&mut self, path: &str) -> Result<()> { self.mpv.command("sub-add", &[path, "select"]).map_err(e) }
-    fn frame_step(&mut self) -> Result<()> { self.mpv.command("frame-step", &[]).map_err(e) }
-    fn screenshot(&mut self) -> Result<()> { self.mpv.command("screenshot", &["video"]).map_err(e) }
+    fn add_subtitle(&mut self, path: &str) -> Result<()> { self.run("sub-add", &[path, "select"]) }
+    fn frame_step(&mut self) -> Result<()> { self.run("frame-step", &[]) }
+    fn screenshot(&mut self) -> Result<()> { self.run("screenshot", &["video"]) }
     fn set_opt(&mut self, name: &str, value: &str) -> Result<()> { self.mpv.set_property(name, value).map_err(e) }
-    fn command(&mut self, name: &str, args: &[&str]) -> Result<()> { self.mpv.command(name, args).map_err(e) }
+    fn command(&mut self, name: &str, args: &[&str]) -> Result<()> { self.run(name, args) }
 
     fn tracks(&self, kind: TrackKind) -> Vec<Track> {
         let want = if kind == TrackKind::Audio { "audio" } else { "sub" };
